@@ -1,0 +1,12 @@
+{
+  "_comment": "My real cards (not sample data). Add more entries as I get new cards.",
+  "cards": [
+    {
+      "id": "itau-mc-black",
+      "bank": "Itaú",
+      "brand": "Mastercard",
+      "tier": "Black",
+      "type": "credit"
+    }
+  ]
+}

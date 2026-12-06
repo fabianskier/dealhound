@@ -1,0 +1,24 @@
+{
+  "name": "dealhound",
+  "version": "1.0.0",
+  "description": "Terminal agent that finds the cheapest way to buy in Paraguay",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "hello": "node --env-file-if-exists=.env src/hello.ts",
+    "typecheck": "tsc"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "ai": "^7.1.1",
+    "ai-sdk-ollama": "^4.7.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}
