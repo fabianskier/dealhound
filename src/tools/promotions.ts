@@ -81,7 +81,7 @@ export type GetCardPromotionsInput = z.infer<typeof GetCardPromotionsInput>;
 // --- Logic ------------------------------------------------------------------------
 
 // "Itaú", "itau" and " ITAU " must all match: models drop accents and change case.
-function normalize(text: string): string {
+export function normalize(text: string): string {
   return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase();
 }
 
