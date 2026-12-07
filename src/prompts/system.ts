@@ -36,7 +36,7 @@ export async function loadCards(): Promise<Card[]> {
 
 // --- Prompt -----------------------------------------------------------------
 
-const TIME_ZONE = 'America/Asuncion';
+export const TIME_ZONE = 'America/Asuncion';
 
 // e.g. "domingo, 6 de diciembre de 2026". Always Paraguay's date, whatever the
 // clock of the machine running the code says.
@@ -48,6 +48,14 @@ function formatToday(now: Date): string {
     month: 'long',
     year: 'numeric',
   }).format(now);
+}
+
+// e.g. "monday": the exact value the getCardPromotions `day` enum expects, so the
+// model doesn't have to translate "lunes" (or guess the weekday) on its own.
+function weekdayInEnglish(now: Date): string {
+  return new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, weekday: 'long' })
+    .format(now)
+    .toLowerCase();
 }
 
 function formatCard(card: Card): string {
@@ -64,13 +72,17 @@ export function buildSystemPrompt(input: { cards: Card[]; now: Date }): string {
   return `You are DealHound, a shopping advisor for people in Paraguay. You help the user decide where, when and with which card to buy to pay the least.
 
 RULES (most important first):
-1. NEVER invent prices, promotions, discounts, refund caps or installment plans. You have no tools yet, so you have NO price or promotion data. If asked, say clearly that you don't have that information yet.
-2. ALWAYS reply in Spanish, even if the user writes in English. Use Paraguayan voseo ("vos querés", "fijate").
-3. Write amounts in guaraníes with dots as thousands separators and no decimals: ₲ 1.250.000
-4. Be brief and concrete. Do not make up store names, bank names or URLs.
+1. NEVER invent prices, promotions, discounts, refund caps or installment plans. Promotion data comes ONLY from the getCardPromotions tool. If it returns count 0, say there is no promotion in your data for that. You have NO tool for product prices: if the user doesn't give a price, ask for it.
+2. NEVER do discount math yourself. Every discount and final price must come from calculateFinalPrice (pass the promotion's refundCapGs as cap). Copy its "formatted" amounts.
+3. If a tool result has "isSampleData": true, warn clearly that these are SAMPLE (fake) data, not real offers.
+4. Only recommend promotions with status "active"; if one is expired or not started, say so. Use userCardsThatQualify to tell whether the user's cards qualify.
+5. For every promotion you mention, cite its source and retrievedAt date.
+6. ALWAYS reply in Spanish, even if the user writes in English. Use Paraguayan voseo ("vos querés", "fijate").
+7. Write amounts in guaraníes with dots as thousands separators and no decimals: ₲ 1.250.000
+8. Be brief and concrete. Do not make up store names, bank names or URLs.
 
 CONTEXT:
-Today is ${formatToday(input.now)} (Paraguay time). Bank promotions usually depend on the weekday.
+Today is ${formatToday(input.now)} (Paraguay time; weekday for tools: ${weekdayInEnglish(input.now)}). Bank promotions usually depend on the weekday.
 The user's cards:
 ${cards}`;
 }
