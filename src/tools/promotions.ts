@@ -72,7 +72,8 @@ export const GetCardPromotionsInput = z.object({
   bank: z.string().optional()
     .describe('Bank name, e.g. "Itaú" or "Continental". Omit to search all banks.'),
   day: Weekday.optional()
-    .describe('Day of the week the purchase would happen. Omit to search all days.'),
+    .describe('Only when the user names a day ("hoy", "el sábado"). Omit it to get the promos of ALL days in ONE call: '
+      + 'to answer "which day is best?", call once without day and compare, never once per day.'),
   category: Category.optional()
     .describe('Store category. Omit to search all categories.'),
 });
