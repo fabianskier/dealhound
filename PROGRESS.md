@@ -1,7 +1,7 @@
 # DealHound progress
 
 ## Current lesson
-04 The agent loop: done (waiting to start lesson 05)
+05 Multi-turn evals: done (waiting to start lesson 06)
 
 ## Done
 - Setup: the Air reaches Ollama on the Pro (Ollama 0.40.21, qwen3:14b at ~20 tok/s).
@@ -14,8 +14,11 @@
 
 - Lesson 04: hand-written agent loop `runAgent` (`src/agent/loop.ts`): call → run tools → append → repeat until no tool calls; `AGENT_MAX_STEPS` (default 6) with a forced last step WITHOUT tools; repeated identical calls are not re-run (they get a "use the result above" error); never mutates the caller's history (returns only new messages); reports events + a tool-call trajectory. The chat uses it. Unit tests with a scripted `MockLanguageModelV4` (`src/agent/loop.test.ts`).
 
+- Lesson 05: multi-turn agent evals (`npm run eval:agent`): 10 cases that run the full loop, one or more turns (`src/evals/agent-cases.ts`); a pure-code grader for the trajectory (tools, args, order, steps, stop reason, repeats) and the answer (contains / notContains / every ₲ amount grounded in a tool result or the user's message) with unit tests (`agent-checks.ts`); a local LLM judge for fuzzy statements, one statement per call, structured output, reason before verdict, temperature 0 (`judge.ts`, model via `OLLAMA_JUDGE_MODEL`); a two-phase runner (agent, then judge) that can re-judge a saved run (`run-agent.ts --rejudge`).
+
 ## Pending
-- Lesson 05: multi-turn evals (final answer AND trajectory).
+- Lesson 06: file system tools.
+- Fix the 3 real failures found by the lesson 05 baseline (see notes).
 
 ## Notes / decisions
 - Provider: `ai-sdk-ollama` (official Ollama client, native `num_ctx`/`think`). Alternative: `ollama-ai-provider-v2`.
@@ -32,3 +35,7 @@
 - Lesson 04: tools run sequentially inside a step (fast pure functions, deterministic traces). Revisit with `Promise.all` + rate limits for network tools in lesson 07.
 - Lesson 04 findings (qwen3:14b): "¿cuánto pago en el súper?" → promos → calculateFinalPrice → ₲ 500.000 in 3 steps (~28 s). But asked "¿qué día me conviene?" it filtered `day: monday` (today) instead of comparing days, and skipped the sample-data warning. With `AGENT_MAX_STEPS=2` the forced answer did the math itself again → ₲ 450.000 (wrong): the forced final step can break the golden rule; the price guardrail is lesson 09. Material for lesson 05 trajectory evals.
 - v0.4.1 fixes after a manual run: (1) on a forced last step qwen3 wrote `<tool_call>{...}</tool_call>` as plain text → new stopReason `leaked-tool-call`, empty `text` + `rawText`, Spanish fallback in the chat; (2) "un momento..." with no tool call → system prompt rule 9 (never announce a search); (3) one getCardPromotions call per weekday until max-steps → `day` description says "omit it to get all days in ONE call" and the prompt no longer pushes today's weekday as a default filter. Re-run: "¿qué día me conviene?" → 1 call without day, 2 steps. Still open: "¿cuánto pago en el súper?" (no day mentioned) still filters day: monday, and the sample-data warning is still skipped. Lesson 03 evals still 33/33.
+- Lesson 05 decision: judge stays 100% local (no Claude/hosted judge for now). Default judge = the agent model; a different family (e.g. gemma3:12b) is the planned upgrade. Results stay as JSON files; SQLite (`node:sqlite`) is a possible Part 3 extension.
+- Lesson 05 first baseline (15/30) was partly an EXAM bug: the restaurants case rejected a correct answer and a negative judge statement ("does NOT claim...") confused the judge. Fixed both; lesson: check whether the agent or the eval failed before fixing anything.
+- Lesson 05 baseline-v2 (qwen3:14b, think=false, temp 0.2, max 6 steps, judge qwen3:14b): 18/30 trials (60%), 6/10 cases; rules trajectory 92% · answer 93% · judge 81%. File: `evals/results/2026-12-07T21-01-45-agent-baseline-v2.json` (git-ignored, local only).
+- Real failures in baseline-v2 (all 3/3, consistent): `ac-4m-installments` never calls calculateFinalPrice (mental math, golden rule broken); `best-day-*` still filters `day: monday` instead of comparing days (the v0.4.1 description fix is not enough); `super-600k-cap` never warns the data are sample data.
