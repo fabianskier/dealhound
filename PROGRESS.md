@@ -1,7 +1,7 @@
 # DealHound progress
 
 ## Current lesson
-03 Single-turn evals: done (waiting to start lesson 04)
+04 The agent loop: done (waiting to start lesson 05)
 
 ## Done
 - Setup: the Air reaches Ollama on the Pro (Ollama 0.40.21, qwen3:14b at ~20 tok/s).
@@ -12,8 +12,10 @@
 - Lesson 02: tools over fake sample promos (`data/sample/promotions.json`): `getCardPromotions` and `calculateFinalPrice` (pure functions + Zod schemas), tool menu without `execute` + our own dispatcher (`src/tools/index.ts`), one round of tool calling in the chat, and `npm run raw` to see Ollama's raw `/api/chat` JSON.
 - Lesson 03: unit tests for the tool functions (`npm test`) and single-turn evals of the model's first decision (`npm run eval`): 11 cases with frozen dates (`src/evals/cases.ts`), a pure-code grader (`checks.ts`) and a runner that saves each run to `evals/results/` (git-ignored).
 
+- Lesson 04: hand-written agent loop `runAgent` (`src/agent/loop.ts`): call → run tools → append → repeat until no tool calls; `AGENT_MAX_STEPS` (default 6) with a forced last step WITHOUT tools; repeated identical calls are not re-run (they get a "use the result above" error); never mutates the caller's history (returns only new messages); reports events + a tool-call trajectory. The chat uses it. Unit tests with a scripted `MockLanguageModelV4` (`src/agent/loop.test.ts`).
+
 ## Pending
-- Lesson 04: the hand-written agent loop (call → run tools → append → repeat, with a max step limit).
+- Lesson 05: multi-turn evals (final answer AND trajectory).
 
 ## Notes / decisions
 - Provider: `ai-sdk-ollama` (official Ollama client, native `num_ctx`/`think`). Alternative: `ollama-ai-provider-v2`.
@@ -26,3 +28,6 @@
 - Lesson 03 baseline (qwen3:14b, think=false, temp 0.2): 33/33 (100%). The 3 trials per case were identical at this temperature.
 - Known lenient case: `promo-question-in-english` passes although the model adds `day: "monday"` nobody asked for (no `day: absent` rule). Left as an optional exercise.
 - Learning preference: skip the optional exercises for now; just mention them.
+- Lesson 04 choice: normal mode (AI SDK `generateText` per step), no hard mode.
+- Lesson 04: tools run sequentially inside a step (fast pure functions, deterministic traces). Revisit with `Promise.all` + rate limits for network tools in lesson 07.
+- Lesson 04 findings (qwen3:14b): "¿cuánto pago en el súper?" → promos → calculateFinalPrice → ₲ 500.000 in 3 steps (~28 s). But asked "¿qué día me conviene?" it filtered `day: monday` (today) instead of comparing days, and skipped the sample-data warning. With `AGENT_MAX_STEPS=2` the forced answer did the math itself again → ₲ 450.000 (wrong): the forced final step can break the golden rule; the price guardrail is lesson 09. Material for lesson 05 trajectory evals.
