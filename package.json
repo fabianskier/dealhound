@@ -8,7 +8,8 @@
     "test": "node --test",
     "chat": "node --env-file-if-exists=.env src/chat.ts",
     "raw": "node --env-file-if-exists=.env src/raw-peek.ts",
-    "eval": "node --env-file-if-exists=.env src/evals/run.ts"
+    "eval": "node --env-file-if-exists=.env src/evals/run.ts",
+    "eval:agent": "node --env-file-if-exists=.env src/evals/run-agent.ts"
   },
   "keywords": [],
   "author": "",
