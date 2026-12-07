@@ -1,10 +1,10 @@
-// Lessons 01-02: an interactive chat with DealHound.
-// Lesson 02 adds ONE round of tool calling per user message:
-//   call 1 (with tools) → we run the requested tools → call 2 (no tools) → answer.
-// The full loop (repeat until the model stops asking for tools) is lesson 04.
+// Interactive chat with DealHound.
+// Lesson 01: hand-owned history. Lesson 02: tools. Lesson 04: each user message
+// runs the agent loop (src/agent/loop.ts) until the model answers or hits the cap.
 import { createInterface } from 'node:readline';
 import { stdin, stdout } from 'node:process';
-import { generateText, type LanguageModelUsage, type ModelMessage } from 'ai';
+import { type ModelMessage } from 'ai';
+import { runAgent, type AgentEvent } from './agent/loop.ts';
 import { config } from './config.ts';
 import { callSettings, model } from './model.ts';
 import { buildSystemPrompt, loadCards } from './prompts/system.ts';
@@ -25,83 +25,74 @@ function preview(value: unknown, max = 160): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
-function printStats(label: string, started: number, usage: LanguageModelUsage, finishReason: string): number {
-  const seconds = ((performance.now() - started) / 1000).toFixed(1);
-  const inputTokens = usage.inputTokens ?? 0;
-  const ctxPct = Math.round((inputTokens / config.numCtx) * 100);
-  console.log(
-    `  [${label}: ${seconds}s · in ${inputTokens} tok (${ctxPct}% of ctx) · out ${usage.outputTokens ?? 0} tok · ${finishReason}]`,
-  );
-  return ctxPct;
+// Turns loop events into the trace you see under each question.
+function printEvent(event: AgentEvent): void {
+  switch (event.type) {
+    case 'step-start':
+      if (!event.toolsEnabled) console.log(`  [step ${event.step}: last step, tools disabled]`);
+      break;
+    case 'tool-call':
+      console.log(`  → ${event.toolName}(${preview(event.input)})${event.repeated ? '  ⟲ repeated, not run' : ''}`);
+      break;
+    case 'tool-result': {
+      const { output } = event.result;
+      console.log(`  ← ${output.type}: ${preview('value' in output ? output.value : '')}`);
+      break;
+    }
+    case 'step-end': {
+      const inputTokens = event.usage.inputTokens ?? 0;
+      const ctxPct = Math.round((inputTokens / config.numCtx) * 100);
+      console.log(
+        `  [step ${event.step}: ${(event.ms / 1000).toFixed(1)}s · in ${inputTokens} tok (${ctxPct}% of ctx)`
+          + ` · out ${event.usage.outputTokens ?? 0} tok · ${event.finishReason} · ${event.toolCalls} tool call(s)]`,
+      );
+      break;
+    }
+  }
 }
 
 async function ask(userText: string): Promise<void> {
-  // Remember where this turn starts, so a failure can roll back EVERYTHING it
-  // added (user message, tool calls, tool results), not just the last message.
-  const turnStart = history.length;
-  history.push({ role: 'user', content: userText });
-
   const now = new Date();
   // Rebuilt every turn so the date is right even if the chat stays open past midnight.
   const instructions = buildSystemPrompt({ cards, now });
   const ctx: ToolContext = { promotions, cards, now };
 
   try {
-    // --- Call 1: the model sees the tool menu and may ask for tools. ---------
-    let started = performance.now();
-    const first = await generateText({
+    const result = await runAgent({
       model,
       instructions,
-      messages: history,
+      // The loop gets the history PLUS the new message, but doesn't change ours.
+      history: [...history, { role: 'user', content: userText }],
       tools,
-      ...callSettings,
+      executeTool: (call) => executeToolCall(call, ctx),
+      maxSteps: config.maxSteps,
+      callSettings,
+      onEvent: printEvent,
     });
-    // The assistant message, including its tool-call parts (if any).
-    history.push(...first.response.messages);
-    let ctxPct = printStats('call 1', started, first.usage, first.finishReason);
 
-    let answer = first.text;
+    // Only a finished run enters the history: a failure leaves it untouched,
+    // so it never ends half-way (e.g. a tool call without its result).
+    history.push({ role: 'user', content: userText }, ...result.messages);
 
-    if (first.toolCalls.length > 0) {
-      // --- We run the tools. The SDK never does: our tools have no execute. ---
-      for (const call of first.toolCalls) {
-        console.log(`  → ${call.toolName}(${preview(call.input)})`);
-        const toolResult = executeToolCall(call, ctx);
-        console.log(`  ← ${toolResult.output.type}: ${preview('value' in toolResult.output ? toolResult.output.value : '')}`);
-        // Each result answers ONE call, matched by toolCallId.
-        history.push({ role: 'tool', content: [toolResult] });
-      }
-
-      // --- Call 2: same history + tool results, but NO tool menu. ----------
-      // Without tools the model can only write text, so it can't ask for a
-      // second round we would not run (that's what the lesson 04 loop is for).
-      started = performance.now();
-      const second = await generateText({
-        model,
-        instructions,
-        messages: history,
-        ...callSettings,
-      });
-      history.push(...second.response.messages);
-      ctxPct = printStats('call 2', started, second.usage, second.finishReason);
-      answer = second.text;
+    console.log(`  [done: ${result.stopReason} after ${result.steps} step(s), ${result.toolCalls.length} tool call(s)]`);
+    if (result.stopReason === 'max-steps') {
+      console.log(`  ⚠ Hit the step limit (${config.maxSteps}): the answer was forced without more tools.`);
+    } else if (result.stopReason === 'length') {
+      console.log('  ⚠ The answer was cut off by the output token limit.');
     }
+    console.log(`\nDealHound> ${result.text}\n`);
 
-    console.log(`\nDealHound> ${answer}\n`);
-    if (ctxPct >= 80) {
+    if (result.lastInputTokens / config.numCtx >= 0.8) {
       console.log('  ⚠ Context almost full: older messages will be cut off soon. Use /reset.\n');
     }
   } catch (error) {
-    // Roll back the whole turn so the history never ends half-way (e.g. a tool
-    // call without its result, which the next model call would reject).
-    history.length = turnStart;
     const message = error instanceof Error ? error.message : String(error);
     console.error(`\n  ✖ Model call failed: ${message}`);
     console.error(`    Is Ollama reachable at ${config.ollamaBaseUrl}?\n`);
   }
 }
 
-console.log(`DealHound · ${config.model} @ ${config.ollamaBaseUrl}`);
+console.log(`DealHound · ${config.model} @ ${config.ollamaBaseUrl} · max ${config.maxSteps} steps`);
 console.log('Commands: /reset (clear history), /prompt (show system prompt), /exit\n');
 
 const rl = createInterface({ input: stdin, output: stdout, prompt: 'vos> ' });
