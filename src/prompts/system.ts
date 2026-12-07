@@ -1,0 +1,76 @@
+// Builds the system prompt for DealHound, the Paraguayan shopping advisor.
+// The prompt is written in English (repo rule), but the agent must REPLY in Spanish.
+import { readFile } from 'node:fs/promises';
+import { z } from 'zod';
+
+// --- Cards ------------------------------------------------------------------
+
+// Fields that later code will FILTER on (type, brand) are enums: a typo like
+// "Credit" or "Mastercad" fails here, at load time, instead of silently
+// matching zero promos in lesson 02.
+export const CardSchema = z.object({
+  id: z.string().min(1),
+  bank: z.string().min(1),
+  // Extend this list when you add a card of a new brand.
+  brand: z.enum(['Visa', 'Mastercard', 'American Express', 'Cabal', 'Panal']),
+  tier: z.string().min(1),
+  type: z.enum(['credit', 'debit']),
+});
+export type Card = z.infer<typeof CardSchema>;
+
+const CardsFileSchema = z.object({
+  cards: z.array(CardSchema),
+});
+
+// Resolved relative to THIS file, so it works no matter where `node` is run from.
+const CARDS_PATH = new URL('../../data/cards.json', import.meta.url);
+
+export async function loadCards(): Promise<Card[]> {
+  const raw = await readFile(CARDS_PATH, 'utf8');
+  const parsed = CardsFileSchema.safeParse(JSON.parse(raw));
+  if (!parsed.success) {
+    throw new Error(`Invalid ${CARDS_PATH.pathname}:\n${z.prettifyError(parsed.error)}`);
+  }
+  return parsed.data.cards;
+}
+
+// --- Prompt -----------------------------------------------------------------
+
+const TIME_ZONE = 'America/Asuncion';
+
+// e.g. "domingo, 6 de diciembre de 2026". Always Paraguay's date, whatever the
+// clock of the machine running the code says.
+function formatToday(now: Date): string {
+  return new Intl.DateTimeFormat('es-PY', {
+    timeZone: TIME_ZONE,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(now);
+}
+
+function formatCard(card: Card): string {
+  return `- ${card.bank} ${card.brand} ${card.tier} (${card.type}) [id: ${card.id}]`;
+}
+
+// PURE: everything comes in as arguments (no file reads, no `new Date()`),
+// so the same input always produces the same prompt. Lesson 03 evals rely on it.
+export function buildSystemPrompt(input: { cards: Card[]; now: Date }): string {
+  const cards = input.cards.length > 0
+    ? input.cards.map(formatCard).join('\n')
+    : '- (none registered)';
+
+  return `You are DealHound, a shopping advisor for people in Paraguay. You help the user decide where, when and with which card to buy to pay the least.
+
+RULES (most important first):
+1. NEVER invent prices, promotions, discounts, refund caps or installment plans. You have no tools yet, so you have NO price or promotion data. If asked, say clearly that you don't have that information yet.
+2. ALWAYS reply in Spanish, even if the user writes in English. Use Paraguayan voseo ("vos querés", "fijate").
+3. Write amounts in guaraníes with dots as thousands separators and no decimals: ₲ 1.250.000
+4. Be brief and concrete. Do not make up store names, bank names or URLs.
+
+CONTEXT:
+Today is ${formatToday(input.now)} (Paraguay time). Bank promotions usually depend on the weekday.
+The user's cards:
+${cards}`;
+}

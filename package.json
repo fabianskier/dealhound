@@ -2,11 +2,10 @@
   "name": "dealhound",
   "version": "1.0.0",
   "description": "Terminal agent that finds the cheapest way to buy in Paraguay",
-  "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "hello": "node --env-file-if-exists=.env src/hello.ts",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "chat": "node --env-file-if-exists=.env src/chat.ts"
   },
   "keywords": [],
   "author": "",
