@@ -37,9 +37,9 @@ export interface EvalCase {
 }
 
 // Tiny helpers so the cases below read like a table.
-const is = (value: string | number): ArgRule => ({ is: value });
-const absent: ArgRule = { absent: true };
-const absentOrNull: ArgRule = { absentOrNull: true };
+export const is = (value: string | number): ArgRule => ({ is: value });
+export const absent: ArgRule = { absent: true };
+export const absentOrNull: ArgRule = { absentOrNull: true };
 
 // --- Shared fixtures ----------------------------------------------------------
 
@@ -47,7 +47,7 @@ export const evalCards: Card[] = [
   { id: 'itau-mc-black', bank: 'Itaú', brand: 'Mastercard', tier: 'Black', type: 'credit' },
 ];
 
-const MONDAY = '2026-12-07T10:00:00-03:00';
+export const MONDAY = '2026-12-07T10:00:00-03:00';
 const SUNDAY = '2026-12-06T10:00:00-03:00';
 
 const promotions = await loadPromotions();
