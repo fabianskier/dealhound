@@ -40,7 +40,7 @@ function checkArg(name: string, rule: ArgRule, args: Record<string, unknown>): s
   return ok ? null : `${name}: expected ${show(rule.is)}, got ${show(actual)}`;
 }
 
-function checkArgs(rules: Record<string, ArgRule>, input: unknown): string[] {
+export function checkArgs(rules: Record<string, ArgRule>, input: unknown): string[] {
   // Inputs that are not an object (unparsable tool calls) fail every rule.
   const args = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
   return Object.entries(rules)
