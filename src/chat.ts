@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline';
 import { stdin, stdout } from 'node:process';
 import { type ModelMessage } from 'ai';
 import { runAgent, type AgentEvent } from './agent/loop.ts';
+import { finalizeAnswer } from './answer.ts';
 import { config } from './config.ts';
 import { callSettings, model } from './model.ts';
 import { buildSystemPrompt, loadCards } from './prompts/system.ts';
@@ -83,8 +84,11 @@ async function ask(userText: string): Promise<void> {
       console.log(`  ⚠ The model wrote a tool call as text instead of answering: ${preview(result.rawText)}`);
     }
     // User-facing text is Spanish; the fallback never pretends to be an answer.
-    const answer = result.text
-      || 'No pude completar la búsqueda dentro del límite de pasos. Probá con una pregunta más concreta (por ejemplo, un banco o un día).';
+    const answer = finalizeAnswer(
+      result.text
+        || 'No pude completar la búsqueda dentro del límite de pasos. Probá con una pregunta más concreta (por ejemplo, un banco o un día).',
+      result.messages,
+    );
     console.log(`\nDealHound> ${answer}\n`);
 
     if (result.lastInputTokens / config.numCtx >= 0.8) {

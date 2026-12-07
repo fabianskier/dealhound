@@ -18,6 +18,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import type { ModelMessage } from 'ai';
 import { runAgent } from '../agent/loop.ts';
+import { finalizeAnswer } from '../answer.ts';
 import { config } from '../config.ts';
 import { callSettings, model } from '../model.ts';
 import { buildSystemPrompt } from '../prompts/system.ts';
@@ -87,7 +88,8 @@ async function runTrial(c: AgentEvalCase): Promise<Trial> {
         callSettings,
       });
       conversation.push(...result.messages);
-      last = { text: result.text, steps: result.steps, stopReason: result.stopReason, toolCalls: result.toolCalls };
+      // Grade what the user would SEE: model text + notices added by code.
+      last = { text: finalizeAnswer(result.text, result.messages), steps: result.steps, stopReason: result.stopReason, toolCalls: result.toolCalls };
     }
     const run: GradedRun = { last: last!, conversation };
     return { seconds: (performance.now() - started) / 1000, run, verdicts: gradeRun(c.trajectory, c.answer, run) };
