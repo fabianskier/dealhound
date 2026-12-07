@@ -79,8 +79,13 @@ async function ask(userText: string): Promise<void> {
       console.log(`  ⚠ Hit the step limit (${config.maxSteps}): the answer was forced without more tools.`);
     } else if (result.stopReason === 'length') {
       console.log('  ⚠ The answer was cut off by the output token limit.');
+    } else if (result.stopReason === 'leaked-tool-call') {
+      console.log(`  ⚠ The model wrote a tool call as text instead of answering: ${preview(result.rawText)}`);
     }
-    console.log(`\nDealHound> ${result.text}\n`);
+    // User-facing text is Spanish; the fallback never pretends to be an answer.
+    const answer = result.text
+      || 'No pude completar la búsqueda dentro del límite de pasos. Probá con una pregunta más concreta (por ejemplo, un banco o un día).';
+    console.log(`\nDealHound> ${answer}\n`);
 
     if (result.lastInputTokens / config.numCtx >= 0.8) {
       console.log('  ⚠ Context almost full: older messages will be cut off soon. Use /reset.\n');

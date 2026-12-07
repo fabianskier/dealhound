@@ -9,7 +9,7 @@ import type { ModelMessage, ToolResultPart } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { ToolCallRequest } from '../tools/index.ts';
 import { tools } from '../tools/index.ts';
-import { runAgent, type AgentEvent } from './loop.ts';
+import { looksLikeLeakedToolCall, runAgent, type AgentEvent } from './loop.ts';
 
 // --- Scripted model replies -----------------------------------------------------------
 
@@ -190,4 +190,23 @@ test('a model error propagates (the chat then keeps its history untouched)', asy
     runAgent({ model, instructions: 'x', history: userTurn, tools, executeTool, maxSteps: 6, callSettings: {} }),
     /ECONNREFUSED/,
   );
+});
+
+test('a tool call leaked as text is never returned as the answer', async () => {
+  const { executeTool } = fakeExecutor();
+  // Real qwen3 output seen on a forced last step (tools disabled).
+  const leaked = '<tool_call>\n{"name": "getCardPromotions", "arguments": {"category":"supermarket","day":"sunday"}}\n</tool_call>';
+  const model = scriptedModel([toolReply(promoCall), textReply(leaked)]);
+  const result = await run(model, executeTool, 2);
+
+  assert.equal(result.stopReason, 'leaked-tool-call');
+  assert.equal(result.text, '');
+  assert.equal(result.rawText, leaked);
+});
+
+test('leak detector: catches tool-call syntax, ignores normal answers', () => {
+  assert.ok(looksLikeLeakedToolCall('<tool_call>{"name":"x","arguments":{}}</tool_call>'));
+  assert.ok(looksLikeLeakedToolCall('{"name": "calculateFinalPrice", "arguments": {"price": 1}}'));
+  assert.ok(!looksLikeLeakedToolCall('Con tu Itaú pagás ₲ 500.000 el lunes.'));
+  assert.ok(!looksLikeLeakedToolCall('El nombre de la promo es "Súper lunes".'));
 });

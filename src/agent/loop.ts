@@ -28,6 +28,16 @@ const FINAL_STEP_NOTE =
   + 'Answer now using ONLY the tool results already in the conversation, '
   + 'and say clearly which information you could not get.';
 
+// A tool call written as plain TEXT instead of a real tool call. qwen3 emits its
+// native format (<tool_call>{"name": ..., "arguments": ...}</tool_call>); Ollama
+// only turns it into a tool call when the request has tools. Without them (our
+// last step), or when Ollama fails to parse it, it reaches us as answer text.
+const LEAKED_TOOL_CALL = /<\/?tool_call>|\{\s*"name"\s*:\s*"[^"]*"\s*,\s*"arguments"\s*:/;
+
+export function looksLikeLeakedToolCall(text: string): boolean {
+  return LEAKED_TOOL_CALL.test(text);
+}
+
 export interface AgentOptions {
   model: LanguageModel;
   instructions: string;
@@ -49,7 +59,9 @@ export interface AgentOptions {
 //   answer     the model replied without asking for tools (the normal case)
 //   max-steps  we hit the cap and forced a final answer without tools
 //   length     the reply was cut off by the output token limit
-export type StopReason = 'answer' | 'max-steps' | 'length';
+//   leaked-tool-call  the "answer" was a tool call written as text: unusable,
+//              so `text` is empty and the caller shows its own message
+export type StopReason = 'answer' | 'max-steps' | 'length' | 'leaked-tool-call';
 
 // One tool call as it happened: the raw material of a trajectory eval.
 export interface ToolCallRecord {
@@ -75,7 +87,10 @@ export type AgentEvent =
     };
 
 export interface AgentResult {
+  // The answer to show. Empty when stopReason is 'leaked-tool-call'.
   text: string;
+  // What the model actually wrote on the last step, unfiltered (for debugging).
+  rawText: string;
   stopReason: StopReason;
   steps: number;
   toolCalls: ToolCallRecord[];
@@ -141,7 +156,8 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
 
     const lastInputTokens = result.usage.inputTokens ?? 0;
     const finish = (stopReason: StopReason): AgentResult => ({
-      text: result.text,
+      text: stopReason === 'leaked-tool-call' ? '' : result.text,
+      rawText: result.text,
       stopReason,
       steps: step,
       toolCalls,
@@ -152,6 +168,8 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
     // We look at toolCalls, NOT finishReason === 'tool-calls': some providers
     // (Ollama among them) report 'stop' even when the reply contains tool calls.
     if (result.toolCalls.length === 0) {
+      // Never hand raw tool-call syntax to the user as if it were an answer.
+      if (looksLikeLeakedToolCall(result.text)) return finish('leaked-tool-call');
       if (result.finishReason === 'length') return finish('length');
       return finish(isLastStep ? 'max-steps' : 'answer');
     }
