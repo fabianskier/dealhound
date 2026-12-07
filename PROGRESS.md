@@ -18,7 +18,6 @@
 
 ## Pending
 - Lesson 06: file system tools.
-- Fix the 3 real failures found by the lesson 05 baseline (see notes).
 
 ## Notes / decisions
 - Provider: `ai-sdk-ollama` (official Ollama client, native `num_ctx`/`think`). Alternative: `ollama-ai-provider-v2`.
@@ -39,3 +38,6 @@
 - Lesson 05 first baseline (15/30) was partly an EXAM bug: the restaurants case rejected a correct answer and a negative judge statement ("does NOT claim...") confused the judge. Fixed both; lesson: check whether the agent or the eval failed before fixing anything.
 - Lesson 05 baseline-v2 (qwen3:14b, think=false, temp 0.2, max 6 steps, judge qwen3:14b): 18/30 trials (60%), 6/10 cases; rules trajectory 92% · answer 93% · judge 81%. File: `evals/results/2026-12-07T21-01-45-agent-baseline-v2.json` (git-ignored, local only).
 - Real failures in baseline-v2 (all 3/3, consistent): `ac-4m-installments` never calls calculateFinalPrice (mental math, golden rule broken); `best-day-*` still filters `day: monday` instead of comparing days (the v0.4.1 description fix is not enough); `super-600k-cap` never warns the data are sample data.
+- Lesson 05b (mini session, v0.5.1) fixed the 3 baseline failures, preferring CODE over prompts: (1) the sample-data notice is added by `src/answer.ts` (chat + evals grade what the user sees), prompt rule removed; (2) a hint asking to "call again without day" was read and ignored, so getCardPromotions now returns `otherDaysPromotions` when a day filter hides promos; (3) getCardPromotions takes an optional `price` and returns `priceWithPromo` per promo (same calculator code). Side effects caught by the full exam: the new `price` field made the model send `price: 0` and ask for a price on an unrelated question (fixed in the field description), and answers dropped the 12 installments (prompt rule). Prompt also asks to open with the direct answer.
+- Lesson 05b exam changes (each after reading a CORRECT answer that failed): `anyOf` trajectory rule so both price paths count; removed `notContains: 'sin tope'` (the Saturday promo really has no cap) and "mentions another day"; `day: absent` → outcome rules.
+- After fixes (same settings as baseline-v2): 28/30 trials (93%), 9/10 cases; rules trajectory 100% · answer 100% · judge 93%. The 2 fails are JUDGE errors (`no-price-asks`: the answer asks "¿Cuánto cuesta?" and the judge said it didn't) → validating the judge with another model (gemma3:12b) is worth doing. Lesson 03 evals: 33/33. File: `evals/results/2026-12-07T21-55-49-agent-after-fixes-final.json`.
