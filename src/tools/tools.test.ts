@@ -76,6 +76,34 @@ test('day filter includes promos valid every day', () => {
   assert.deepEqual(r.promotions.map((p) => p.id).sort(), ['continental-electronics-18x', 'ueno-restaurants-sun']);
 });
 
+test('a day filter also returns what it hid on other days, ready to compare', () => {
+  const r = getCardPromotions({ day: 'monday', category: 'supermarket' }, { data, cards: [myCard], today });
+  assert.deepEqual(r.promotions.map((p) => p.id), ['itau-black-super-mon']);
+  assert.deepEqual(r.otherDaysPromotions?.map((p) => p.id), ['continental-super-tue', 'sudameris-super-sat']);
+  // Hidden promos carry the same computed fields as the main ones.
+  assert.deepEqual(r.otherDaysPromotions?.map((p) => p.userCardsThatQualify), [[], []]);
+});
+
+test('no otherDaysPromotions without a day filter, or when nothing was hidden', () => {
+  assert.equal(getCardPromotions({ category: 'supermarket' }, { data, cards: [], today }).otherDaysPromotions, undefined);
+  // The only Itaú fuel promo is on Wednesday: filtering by Wednesday hides nothing.
+  assert.equal(getCardPromotions({ bank: 'Itaú', category: 'fuel', day: 'wednesday' }, { data, cards: [], today }).otherDaysPromotions, undefined);
+});
+
+test('with a price, each promo carries its final price computed by the calculator', () => {
+  const r = getCardPromotions({ bank: 'Itaú', category: 'electronics', price: 4_000_000 }, { data, cards: [myCard], today });
+  const p = r.promotions[0]!;
+  // 10% of ₲ 4.000.000 is ₲ 400.000, capped at ₲ 300.000 → ₲ 3.700.000
+  assert.equal(p.priceWithPromo?.finalPrice, 3_700_000);
+  assert.equal(p.priceWithPromo?.capApplied, true);
+});
+
+test('no priceWithPromo without a price, or for 0% (installments-only) promos', () => {
+  assert.equal(getCardPromotions({ category: 'electronics' }, { data, cards: [], today }).promotions[0]!.priceWithPromo, undefined);
+  const installmentsOnly = getCardPromotions({ bank: 'Continental', category: 'electronics', price: 1_000_000 }, { data, cards: [], today });
+  assert.equal(installmentsOnly.promotions[0]!.priceWithPromo, undefined);
+});
+
 test('results are flagged as sample data', () => {
   assert.equal(getCardPromotions({}, { data, cards: [], today }).isSampleData, true);
 });

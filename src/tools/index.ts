@@ -18,7 +18,9 @@ export const tools = {
     description:
       'Search bank card promotions (discounts, refund caps, interest-free installments). '
       + 'This is the ONLY source of promotion data. If count is 0, no promotion exists for those filters. '
-      + 'Each result has its validity status and the ids of the user\'s cards that qualify.',
+      + 'Each result has its validity status and the ids of the user\'s cards that qualify. '
+      + 'With a day filter, otherDaysPromotions lists the same search on other days, to compare days. '
+      + 'If the user gave a price, pass it: each promotion then includes priceWithPromo (final price, cap applied).',
     inputSchema: GetCardPromotionsInput,
   }),
   calculateFinalPrice: tool({
