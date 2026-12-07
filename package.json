@@ -5,6 +5,7 @@
   "scripts": {
     "hello": "node --env-file-if-exists=.env src/hello.ts",
     "typecheck": "tsc",
+    "test": "node --test",
     "chat": "node --env-file-if-exists=.env src/chat.ts",
     "raw": "node --env-file-if-exists=.env src/raw-peek.ts"
   },
