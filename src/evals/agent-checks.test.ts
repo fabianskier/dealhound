@@ -95,3 +95,17 @@ test('trajectory failures: wrong order, too many steps, repeats, forced stop', (
   assert.ok(verdicts.every((v) => v.pass === false), JSON.stringify(verdicts, null, 2));
   assert.equal(verdicts[0]!.reason, 'cap: expected 100000, got (absent)');
 });
+
+test('anyOf passes when one alternative holds and fails when none does', () => {
+  const rule = {
+    anyOf: [
+      { calls: 'calculateFinalPrice' as const, args: { price: is(600000) } },
+      { calls: 'getCardPromotions' as const, args: { price: is(600000) } },
+    ],
+  };
+  const viaPromos: GradedRun = { ...goodRun, last: { ...goodRun.last, toolCalls: [call(1, 'getCardPromotions', { price: 600000 })] } };
+  const neither: GradedRun = { ...goodRun, last: { ...goodRun.last, toolCalls: [call(1, 'getCardPromotions', {})] } };
+  assert.equal(gradeRun([rule], [], goodRun)[0]!.pass, true);
+  assert.equal(gradeRun([rule], [], viaPromos)[0]!.pass, true);
+  assert.equal(gradeRun([rule], [], neither)[0]!.pass, false);
+});

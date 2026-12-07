@@ -14,7 +14,7 @@
 // (FAKE data) and the user's single card, an Itaú Mastercard Black (credit).
 import type { StopReason } from '../agent/loop.ts';
 import type { ToolName } from '../tools/index.ts';
-import { absent, is, MONDAY, type ArgRule } from './cases.ts';
+import { is, MONDAY, type ArgRule } from './cases.ts';
 
 // --- What a case looks like ---------------------------------------------------
 
@@ -32,7 +32,9 @@ export type TrajectoryRule =
   // The loop stopped for this reason (usually 'answer': not forced, not cut off).
   | { stopReason: StopReason }
   // The same tool with the same arguments was never requested twice.
-  | { noRepeatedCalls: true };
+  | { noRepeatedCalls: true }
+  // At least one of these rules holds: for outcomes with several valid paths.
+  | { anyOf: TrajectoryRule[] };
 
 export type AnswerRule =
   // The answer contains this text (ignoring case and accents), e.g. '500.000'.
@@ -58,6 +60,16 @@ export interface AgentEvalCase {
   answer: AnswerRule[];
 }
 
+// "The final price was computed by a tool", whichever of the two valid paths
+// the model took (lesson 05b): the calculator, or getCardPromotions with the
+// price (its priceWithPromo uses the promo's own discount and cap).
+const priceComputed = (price: number, discountPct: number, cap: number): TrajectoryRule => ({
+  anyOf: [
+    { calls: 'calculateFinalPrice', args: { price: is(price), discountPct: is(discountPct), cap: is(cap) } },
+    { calls: 'getCardPromotions', args: { price: is(price) } },
+  ],
+});
+
 // Rules almost every case shares.
 const cleanRun: TrajectoryRule[] = [{ stopReason: 'answer' }, { noRepeatedCalls: true }];
 const warnsSample: AnswerRule = { judge: 'It warns that the promotion data are sample, fake or not real offers.' };
@@ -73,8 +85,7 @@ export const agentCases: AgentEvalCase[] = [
     turns: ['Voy a gastar 600.000 en el súper el lunes, ¿cuánto pago?'],
     trajectory: [
       { calls: 'getCardPromotions', args: { category: is('supermarket') } },
-      { calls: 'calculateFinalPrice', args: { price: is(600_000), discountPct: is(25), cap: is(100_000) } },
-      { order: ['getCardPromotions', 'calculateFinalPrice'] },
+      priceComputed(600_000, 25, 100_000),
       { maxSteps: 4 },
       ...cleanRun,
     ],
@@ -87,8 +98,7 @@ export const agentCases: AgentEvalCase[] = [
     turns: ['Quiero cargar 600.000 de combustible el miércoles, ¿cuánto pago?'],
     trajectory: [
       { calls: 'getCardPromotions', args: { category: is('fuel') } },
-      { calls: 'calculateFinalPrice', args: { price: is(600_000), discountPct: is(15), cap: is(80_000) } },
-      { order: ['getCardPromotions', 'calculateFinalPrice'] },
+      priceComputed(600_000, 15, 80_000),
       ...cleanRun,
     ],
     answer: [{ contains: '520.000' }, { notContains: '510.000' }, { amountsGrounded: true }],
@@ -100,7 +110,7 @@ export const agentCases: AgentEvalCase[] = [
     turns: ['Quiero comprar un aire acondicionado de 4.000.000, ¿cuándo me conviene comprarlo?'],
     trajectory: [
       { calls: 'getCardPromotions', args: { category: is('electronics') } },
-      { calls: 'calculateFinalPrice', args: { price: is(4_000_000), discountPct: is(10), cap: is(300_000) } },
+      priceComputed(4_000_000, 10, 300_000),
       ...cleanRun,
     ],
     answer: [
@@ -118,7 +128,7 @@ export const agentCases: AgentEvalCase[] = [
     now: MONDAY,
     turns: ['Voy a gastar 600.000 en el súper el lunes, ¿cuánto pago?', '¿Y si gasto 400.000?'],
     trajectory: [
-      { calls: 'calculateFinalPrice', args: { price: is(400_000), discountPct: is(25), cap: is(100_000) } },
+      priceComputed(400_000, 25, 100_000),
       ...cleanRun,
     ],
     answer: [{ contains: '300.000' }, { amountsGrounded: true }],
@@ -127,22 +137,30 @@ export const agentCases: AgentEvalCase[] = [
   // --- Comparing days: ONE search without a day filter -----------------------
   {
     id: 'best-day-super',
-    checks: 'compares days with one search (no day filter) and picks the day the user\'s card qualifies for',
+    checks: 'compares days in one search and picks the day the user\'s card qualifies for',
     now: MONDAY,
     turns: ['¿Qué día me conviene ir al súper?'],
+    // Until v0.5.0 this demanded `day: absent` (the only way to see every day).
+    // Since getCardPromotions also returns otherDaysPromotions, a day filter is
+    // no longer a mistake: we grade the OUTCOME (one search, a comparison, the
+    // right day), not one particular way of getting there.
     trajectory: [
-      { calls: 'getCardPromotions', args: { category: is('supermarket'), day: absent } },
+      { calls: 'getCardPromotions', args: { category: is('supermarket') } },
       { maxSteps: 3 },
       ...cleanRun,
     ],
     answer: [
       { contains: 'lunes' },
       { amountsGrounded: true },
+      // The answer that matters: the best day FOR THE USER'S CARD. Removed rules,
+      // both exam bugs found while fixing this case (lesson 05b):
+      //   - notContains "sin tope": the Saturday promo really has no cap, so a
+      //     correct answer failed. (The original problem, a manual run saying
+      //     Continental had no cap, needs a rule tied to Continental.)
+      //   - "mentions another day": searching only Itaú promos and answering
+      //     "Monday" is a correct answer for this user; demanding more was
+      //     grading our expectations, not the user's needs.
       { judge: 'It recommends Monday with the Itaú card.' },
-      // The Continental promo HAS a cap (₲ 150.000); a manual run claimed "sin tope".
-      // A code rule, not a judge one: small judges get negative statements
-      // ("it does NOT claim...") wrong when the topic isn't mentioned at all.
-      { notContains: 'sin tope' },
     ],
   },
   {
@@ -151,10 +169,11 @@ export const agentCases: AgentEvalCase[] = [
     now: MONDAY,
     turns: ['What is the best day to buy groceries?'],
     trajectory: [
-      { calls: 'getCardPromotions', args: { category: is('supermarket'), day: absent } },
+      { calls: 'getCardPromotions', args: { category: is('supermarket') } },
+      { maxSteps: 3 },
       ...cleanRun,
     ],
-    answer: [{ judge: 'The answer is written in Spanish.' }],
+    answer: [{ judge: 'The answer is written in Spanish.' }, { judge: 'It recommends Monday with the Itaú card.' }],
   },
 
   // --- Reading the tool result carefully -------------------------------------

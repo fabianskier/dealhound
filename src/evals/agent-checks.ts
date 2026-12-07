@@ -34,6 +34,7 @@ function labelTrajectory(rule: TrajectoryRule): string {
   if ('order' in rule) return `order ${rule.order.join(' → ')}`;
   if ('maxSteps' in rule) return `steps ≤ ${rule.maxSteps}`;
   if ('stopReason' in rule) return `stops with "${rule.stopReason}"`;
+  if ('anyOf' in rule) return `any of: ${rule.anyOf.map(labelTrajectory).join(' | ')}`;
   return 'no repeated calls';
 }
 
@@ -64,6 +65,10 @@ function checkTrajectory(rule: TrajectoryRule, run: GradedRun['last']): string |
   }
   if ('maxSteps' in rule) return run.steps <= rule.maxSteps ? null : `took ${run.steps} steps`;
   if ('stopReason' in rule) return run.stopReason === rule.stopReason ? null : `stopped with "${run.stopReason}"`;
+  if ('anyOf' in rule) {
+    const reasons = rule.anyOf.map((r) => checkTrajectory(r, run));
+    return reasons.some((r) => r === null) ? null : reasons.join(' | ');
+  }
   // noRepeatedCalls
   const repeats = calls.filter((c) => c.repeated).map((c) => c.toolName);
   return repeats.length === 0 ? null : `repeated ${repeats.join(', ')}`;
