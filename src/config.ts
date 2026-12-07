@@ -7,6 +7,9 @@ const EnvSchema = z.object({
   OLLAMA_BASE_URL: z.url().default('http://localhost:11434'),
   OLLAMA_MODEL: z.string().min(1).default('qwen3:14b'),
   OLLAMA_EMBED_MODEL: z.string().min(1).default('nomic-embed-text'),
+  // Model that grades answers in the agent evals. Empty = same as OLLAMA_MODEL.
+  // A different family (e.g. gemma3:12b) is a more independent judge.
+  OLLAMA_JUDGE_MODEL: z.string().optional(),
   OLLAMA_NUM_CTX: z.coerce.number().int().positive().default(16384),
   OLLAMA_THINK: z.stringbool().default(false),
   // Max model calls per user message in the agent loop. Local models sometimes
@@ -25,6 +28,7 @@ export const config = {
   ollamaBaseUrl: parsed.data.OLLAMA_BASE_URL,
   model: parsed.data.OLLAMA_MODEL,
   embedModel: parsed.data.OLLAMA_EMBED_MODEL,
+  judgeModel: parsed.data.OLLAMA_JUDGE_MODEL || parsed.data.OLLAMA_MODEL,
   numCtx: parsed.data.OLLAMA_NUM_CTX,
   think: parsed.data.OLLAMA_THINK,
   maxSteps: parsed.data.AGENT_MAX_STEPS,
