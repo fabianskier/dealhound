@@ -14,3 +14,8 @@ export const model = ollama(config.model, {
     num_ctx: config.numCtx,
   },
 });
+
+// Sampling settings shared by the chat AND the evals: evals must measure the
+// exact configuration the app runs with. Low temperature: we want consistent,
+// factual answers, not creativity.
+export const callSettings = { temperature: 0.2 } as const;

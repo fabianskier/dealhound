@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline';
 import { stdin, stdout } from 'node:process';
 import { generateText, type LanguageModelUsage, type ModelMessage } from 'ai';
 import { config } from './config.ts';
-import { model } from './model.ts';
+import { callSettings, model } from './model.ts';
 import { buildSystemPrompt, loadCards } from './prompts/system.ts';
 import { executeToolCall, tools, type ToolContext } from './tools/index.ts';
 import { loadPromotions } from './tools/promotions.ts';
@@ -54,8 +54,7 @@ async function ask(userText: string): Promise<void> {
       instructions,
       messages: history,
       tools,
-      // Low temperature: we want consistent, factual answers, not creativity.
-      temperature: 0.2,
+      ...callSettings,
     });
     // The assistant message, including its tool-call parts (if any).
     history.push(...first.response.messages);
@@ -81,7 +80,7 @@ async function ask(userText: string): Promise<void> {
         model,
         instructions,
         messages: history,
-        temperature: 0.2,
+        ...callSettings,
       });
       history.push(...second.response.messages);
       ctxPct = printStats('call 2', started, second.usage, second.finishReason);
