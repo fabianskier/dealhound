@@ -7,7 +7,6 @@
 //   npm run eval -- --trials 5            # more trials = more reliable rates
 //   npm run eval -- --case cap            # only cases whose id contains "cap"
 //   npm run eval -- --label think-on      # name the run (shows in the file name)
-import { execSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { generateText } from 'ai';
@@ -17,6 +16,7 @@ import { buildSystemPrompt } from '../prompts/system.ts';
 import { tools } from '../tools/index.ts';
 import { cases, evalCards } from './cases.ts';
 import { grade, type ObservedCall } from './checks.ts';
+import { fileStamp, gitVersion } from './run-info.ts';
 
 const { values: args } = parseArgs({
   options: {
@@ -62,17 +62,6 @@ async function runTrial(c: (typeof cases)[number]): Promise<TrialResult> {
   }
 }
 
-// Which code produced these numbers? Without this, old results can't be compared.
-function gitVersion(): string {
-  try {
-    const sha = execSync('git rev-parse --short HEAD').toString().trim();
-    const dirty = execSync('git status --porcelain').toString().trim() !== '';
-    return dirty ? `${sha}+uncommitted` : sha;
-  } catch {
-    return 'unknown';
-  }
-}
-
 console.log(`Evals · ${config.model} · think=${config.think} · ${selected.length} cases × ${trials} trials\n`);
 
 const results = [];
@@ -110,7 +99,7 @@ console.log(`\nTotal: ${totalPassed}/${total} trials (${Math.round((totalPassed 
   + `${casesAllPassed}/${results.length} cases passed every trial`);
 
 // Save the run. The Ollama URL is left out on purpose: it has your hostname.
-const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+const stamp = fileStamp();
 const file = new URL(`../../evals/results/${stamp}-${args.label}.json`, import.meta.url);
 await mkdir(new URL('.', file), { recursive: true });
 await writeFile(file, JSON.stringify({
