@@ -1,7 +1,7 @@
 # DealHound progress
 
 ## Current lesson
-05 Multi-turn evals: done (waiting to start lesson 06)
+06 File system tools: done (waiting to start lesson 07)
 
 ## Done
 - Setup: the Air reaches Ollama on the Pro (Ollama 0.40.21, qwen3:14b at ~20 tok/s).
@@ -16,8 +16,10 @@
 
 - Lesson 05: multi-turn agent evals (`npm run eval:agent`): 10 cases that run the full loop, one or more turns (`src/evals/agent-cases.ts`); a pure-code grader for the trajectory (tools, args, order, steps, stop reason, repeats) and the answer (contains / notContains / every ₲ amount grounded in a tool result or the user's message) with unit tests (`agent-checks.ts`); a local LLM judge for fuzzy statements, one statement per call, structured output, reason before verdict, temperature 0 (`judge.ts`, model via `OLLAMA_JUDGE_MODEL`); a two-phase runner (agent, then judge) that can re-judge a saved run (`run-agent.ts --rejudge`).
 
+- Lesson 06: file system tools. Storage layer `src/storage/files.ts` (paths confined to a data folder, Zod-validated reads, validate-then-write, atomic writes via temp file + rename, append-only JSON Lines that skip a broken last line). Six new tools, all domain-specific (no generic readFile/writeFile for the model): `addCard`/`removeCard` (`data/cards.json`, ids built by code, idempotent), `getShoppingList`/`updateShoppingList` (`data/shopping-list.md`, tolerant Markdown parsing, surgical edits that keep hand-written notes, ambiguous removals remove nothing), `recordPrice`/`getPriceHistory` (`data/price-history.jsonl`, date and source stamped by code, word matching with "12.000" = "12000", cheapest and staleness computed by code, max 10 entries). `ToolContext` carries a `dataDir`; cards are re-read every turn and on every promo search. Evals and tests run on a fresh temp sandbox per trial (`src/evals/sandbox.ts`), and a new rule kind grades the data FILES after a run (`cards`, `listHas`, `listLacks`, `priceRecorded`, `unchanged`).
+
 ## Pending
-- Lesson 06: file system tools.
+- Lesson 07: web search + context management (SearXNG, summarization, retrieval with local embeddings). The promo cache is built there (the storage layer is ready for it).
 
 ## Notes / decisions
 - Provider: `ai-sdk-ollama` (official Ollama client, native `num_ctx`/`think`). Alternative: `ollama-ai-provider-v2`.
@@ -41,3 +43,8 @@
 - Lesson 05b (mini session, v0.5.1) fixed the 3 baseline failures, preferring CODE over prompts: (1) the sample-data notice is added by `src/answer.ts` (chat + evals grade what the user sees), prompt rule removed; (2) a hint asking to "call again without day" was read and ignored, so getCardPromotions now returns `otherDaysPromotions` when a day filter hides promos; (3) getCardPromotions takes an optional `price` and returns `priceWithPromo` per promo (same calculator code). Side effects caught by the full exam: the new `price` field made the model send `price: 0` and ask for a price on an unrelated question (fixed in the field description), and answers dropped the 12 installments (prompt rule). Prompt also asks to open with the direct answer.
 - Lesson 05b exam changes (each after reading a CORRECT answer that failed): `anyOf` trajectory rule so both price paths count; removed `notContains: 'sin tope'` (the Saturday promo really has no cap) and "mentions another day"; `day: absent` → outcome rules.
 - After fixes (same settings as baseline-v2): 28/30 trials (93%), 9/10 cases; rules trajectory 100% · answer 100% · judge 93%. The 2 fails are JUDGE errors (`no-price-asks`: the answer asks "¿Cuánto cuesta?" and the judge said it didn't) → validating the judge with another model (gemma3:12b) is worth doing. Lesson 03 evals: 33/33. File: `evals/results/2026-12-07T21-55-49-agent-after-fixes-final.json`.
+- Lesson 06 design: no `listMyCards` tool (cards are in the system prompt and write tools return the updated list): every extra tool is one more choice a 14B model can get wrong. Write tools say WHEN to use them ("only when the user asks"), prompt rule 9 says the same, and operations are idempotent so a repeated call is harmless. Human approval before writes is lesson 09.
+- Lesson 06 personal data: `data/shopping-list.md` and `data/price-history.jsonl` are git-ignored; `data/cards.json` stays in the repo.
+- Lesson 06 regression with 8 tools instead of 2 (same settings as before): lesson 03 evals 33/33; lesson 05 agent evals 29/30 (97%), the only fail being the known judge error in `no-price-asks`. File: `evals/results/2026-12-11T17-21-29-*` (git-ignored).
+- Lesson 06 new cases (`npm run eval:agent -- --case data-`): 21/21 (trajectory, answer, state and judge 100%). File: `evals/results/2026-12-11T17-53-27-agent-lesson06-data-v1.json`. Reading the answers: in `data-list-ambiguous` the model DID try to remove "leche"; the tool refused (two matches) and the model then asked which one: code, not the prompt, prevented the wrong delete. Still seen: unrequested `day: monday` filters (saved by otherDaysPromotions) and skipped source citations.
+- Network gotcha (macOS): `EHOSTUNREACH` from Node while `curl` works = the terminal app lacks the Local Network permission (System Settings → Privacy & Security → Local Network, then restart the app). The chat now prints the full error cause chain (ENOTFOUND / ECONNREFUSED / timeouts...). Keep the Pro awake during evals (`caffeinate -s`).
