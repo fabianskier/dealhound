@@ -3,3 +3,7 @@ node_modules/
 *.log
 .DS_Store
 evals/results/
+
+# Personal data written by the agent (lesson 06)
+data/shopping-list.md
+data/price-history.jsonl
