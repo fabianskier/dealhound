@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Card } from './cards.ts';
+import { createSandbox } from '../evals/sandbox.ts';
 import { executeToolCall, type ToolContext } from './index.ts';
 import { calculateFinalPrice, formatGs } from './price.ts';
 import { getCardPromotions, loadPromotions } from './promotions.ts';
@@ -110,20 +111,24 @@ test('results are flagged as sample data', () => {
 
 // --- executeToolCall (the dispatcher) -----------------------------------------
 
-const ctx: ToolContext = { promotions: data, cards: [myCard], now: new Date('2026-12-07T12:00:00-03:00') };
+const ctx: ToolContext = {
+  promotions: data,
+  dataDir: await createSandbox({ cards: [myCard] }),
+  now: new Date('2026-12-07T12:00:00-03:00'),
+};
 
-test('dispatcher turns bad input into an error result instead of throwing', () => {
-  const r = executeToolCall({ toolCallId: '1', toolName: 'getCardPromotions', input: { day: 'lunes' } }, ctx);
+test('dispatcher turns bad input into an error result instead of throwing', async () => {
+  const r = await executeToolCall({ toolCallId: '1', toolName: 'getCardPromotions', input: { day: 'lunes' } }, ctx);
   assert.equal(r.output.type, 'error-text');
 });
 
-test('dispatcher rejects unknown tools with the list of valid ones', () => {
-  const r = executeToolCall({ toolCallId: '1', toolName: 'getPrices', input: {} }, ctx);
+test('dispatcher rejects unknown tools with the list of valid ones', async () => {
+  const r = await executeToolCall({ toolCallId: '1', toolName: 'getPrices', input: {} }, ctx);
   assert.equal(r.output.type, 'error-text');
   assert.match(String('value' in r.output ? r.output.value : ''), /calculateFinalPrice/);
 });
 
-test('dispatcher passes "today" in Paraguay time to the tools', () => {
-  const r = executeToolCall({ toolCallId: '1', toolName: 'getCardPromotions', input: {} }, ctx);
+test('dispatcher passes "today" in Paraguay time to the tools', async () => {
+  const r = await executeToolCall({ toolCallId: '1', toolName: 'getCardPromotions', input: {} }, ctx);
   assert.equal(r.output.type === 'json' && (r.output.value as { today: string }).today, '2026-12-07');
 });

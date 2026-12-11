@@ -9,12 +9,13 @@ import { finalizeAnswer } from './answer.ts';
 import { config } from './config.ts';
 import { callSettings, model } from './model.ts';
 import { buildSystemPrompt } from './prompts/system.ts';
+import { DEFAULT_DATA_DIR } from './storage/files.ts';
 import { loadCards } from './tools/cards.ts';
 import { executeToolCall, tools, type ToolContext } from './tools/index.ts';
 import { loadPromotions } from './tools/promotions.ts';
 
-// Loaded once per session: cards and sample promos don't change while we chat.
-const cards = await loadCards();
+// Sample promos are read once. Cards are NOT: since lesson 06 the agent can
+// add or remove them, so they are re-read from disk every turn.
 const promotions = await loadPromotions();
 
 // The model is stateless. This array IS the conversation: every turn we send
@@ -56,8 +57,8 @@ function printEvent(event: AgentEvent): void {
 async function ask(userText: string): Promise<void> {
   const now = new Date();
   // Rebuilt every turn so the date is right even if the chat stays open past midnight.
-  const instructions = buildSystemPrompt({ cards, now });
-  const ctx: ToolContext = { promotions, cards, now };
+  const instructions = buildSystemPrompt({ cards: await loadCards(), now });
+  const ctx: ToolContext = { promotions, dataDir: DEFAULT_DATA_DIR, now };
 
   try {
     const result = await runAgent({
@@ -122,7 +123,7 @@ for await (const raw of rl) {
     history.length = 0;
     console.log('(history cleared)\n');
   } else if (line === '/prompt') {
-    console.log(`\n${buildSystemPrompt({ cards, now: new Date() })}\n`);
+    console.log(`\n${buildSystemPrompt({ cards: await loadCards(), now: new Date() })}\n`);
   } else if (line !== '') {
     await ask(line);
   }

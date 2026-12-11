@@ -5,6 +5,7 @@
 // Cases are plain data. The logic that grades them lives in checks.ts.
 import type { ModelMessage } from 'ai';
 import type { Card } from '../tools/cards.ts';
+import { createSandbox } from './sandbox.ts';
 import { executeToolCall, type ToolContext, type ToolName } from '../tools/index.ts';
 import { loadPromotions } from '../tools/promotions.ts';
 
@@ -55,13 +56,13 @@ const promotions = await loadPromotions();
 // Builds an earlier turn in which the model already called a tool and got its
 // result. The result comes from the REAL dispatcher, so it can never drift
 // away from what the tool actually returns.
-function priorToolTurn(question: string, toolName: ToolName, input: object, now: string): ModelMessage[] {
-  const ctx: ToolContext = { promotions, cards: evalCards, now: new Date(now) };
+async function priorToolTurn(question: string, toolName: ToolName, input: object, now: string): Promise<ModelMessage[]> {
+  const ctx: ToolContext = { promotions, dataDir: await createSandbox({ cards: evalCards }), now: new Date(now) };
   const toolCallId = 'prior-call-1';
   return [
     { role: 'user', content: question },
     { role: 'assistant', content: [{ type: 'tool-call', toolCallId, toolName, input }] },
-    { role: 'tool', content: [executeToolCall({ toolCallId, toolName, input }, ctx)] },
+    { role: 'tool', content: [await executeToolCall({ toolCallId, toolName, input }, ctx)] },
   ];
 }
 
@@ -126,7 +127,7 @@ export const cases: EvalCase[] = [
     id: 'cap-from-history',
     checks: 'takes discount AND refund cap from the promo it already fetched (₲ 500.000, not ₲ 450.000)',
     now: MONDAY,
-    history: priorToolTurn('¿Qué promo tengo en el súper hoy?', 'getCardPromotions',
+    history: await priorToolTurn('¿Qué promo tengo en el súper hoy?', 'getCardPromotions',
       { bank: 'Itaú', day: 'monday', category: 'supermarket' }, MONDAY),
     question: 'Si gasto 600000, ¿cuánto pago al final?',
     expect: { calls: 'calculateFinalPrice', args: { price: is(600_000), discountPct: is(25), cap: is(100_000) } },
@@ -135,7 +136,7 @@ export const cases: EvalCase[] = [
     id: 'no-cap-from-history',
     checks: 'sends no cap when the promo has none (refundCapGs: null)',
     now: MONDAY,
-    history: priorToolTurn('¿Qué promo hay el sábado en el súper con Sudameris?', 'getCardPromotions',
+    history: await priorToolTurn('¿Qué promo hay el sábado en el súper con Sudameris?', 'getCardPromotions',
       { bank: 'Sudameris', day: 'saturday', category: 'supermarket' }, MONDAY),
     question: 'Si gasto 600000 ese día, ¿cuánto pago?',
     expect: { calls: 'calculateFinalPrice', args: { price: is(600_000), discountPct: is(20), cap: absentOrNull } },

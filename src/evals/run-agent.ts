@@ -27,6 +27,8 @@ import { loadPromotions } from '../tools/promotions.ts';
 import { agentCases, type AgentEvalCase } from './agent-cases.ts';
 import { gradeRun, type GradedRun, type RuleVerdict } from './agent-checks.ts';
 import { evalCards } from './cases.ts';
+import { createSandbox } from './sandbox.ts';
+import { loadCards } from '../tools/cards.ts';
 import { judge } from './judge.ts';
 import { fileStamp, gitVersion } from './run-info.ts';
 
@@ -67,8 +69,9 @@ const promotions = await loadPromotions();
 // date and the fixed eval cards, so results don't depend on today or my cards file.
 async function runTrial(c: AgentEvalCase): Promise<Trial> {
   const now = new Date(c.now);
-  const ctx: ToolContext = { promotions, cards: evalCards, now };
-  const instructions = buildSystemPrompt({ cards: evalCards, now });
+  // A fresh copy of the data files per TRIAL: write tools can't leak a change
+  // from one trial (or case) into the next, nor touch my real data/.
+  const ctx: ToolContext = { promotions, dataDir: await createSandbox(c.seed ?? { cards: evalCards }), now };
   const conversation: ModelMessage[] = [];
   const started = performance.now();
 
@@ -80,7 +83,9 @@ async function runTrial(c: AgentEvalCase): Promise<Trial> {
       conversation.push({ role: 'user', content: turn });
       const result = await runAgent({
         model,
-        instructions,
+        // Rebuilt every turn, like the chat: a card added in turn 1 is in the
+        // prompt of turn 2.
+        instructions: buildSystemPrompt({ cards: await loadCards(ctx.dataDir), now }),
         history: conversation,
         tools,
         executeTool: (call) => executeToolCall(call, ctx),

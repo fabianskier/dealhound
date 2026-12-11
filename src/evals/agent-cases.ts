@@ -12,6 +12,7 @@
 //
 // Cases are plain data. Expected amounts come from data/sample/promotions.json
 // (FAKE data) and the user's single card, an Itaú Mastercard Black (credit).
+import type { SandboxSeed } from './sandbox.ts';
 import type { StopReason } from '../agent/loop.ts';
 import type { ToolName } from '../tools/index.ts';
 import { is, MONDAY, type ArgRule } from './cases.ts';
@@ -58,6 +59,8 @@ export interface AgentEvalCase {
   turns: string[];
   trajectory: TrajectoryRule[];
   answer: AnswerRule[];
+  // Files the trial starts with (lesson 06). Default: only the eval cards.
+  seed?: SandboxSeed;
 }
 
 // "The final price was computed by a tool", whichever of the two valid paths

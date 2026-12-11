@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { config } from './config.ts';
 import { buildSystemPrompt } from './prompts/system.ts';
+import { DEFAULT_DATA_DIR } from './storage/files.ts';
 import { loadCards } from './tools/cards.ts';
 import { CalculateFinalPriceInput } from './tools/price.ts';
 import { executeToolCall, type ToolContext } from './tools/index.ts';
@@ -86,7 +87,7 @@ function printBlock(title: string, value: unknown): void {
 const question = process.argv[2] ?? 'Voy a gastar 600000 el lunes en el súper con mi Itaú, ¿cuánto pago?';
 const cards = await loadCards();
 const now = new Date();
-const ctx: ToolContext = { promotions: await loadPromotions(), cards, now };
+const ctx: ToolContext = { promotions: await loadPromotions(), dataDir: DEFAULT_DATA_DIR, now };
 
 const messages: OllamaMessage[] = [
   // In the raw API the system prompt is just the first message.
@@ -113,9 +114,9 @@ messages.push(response1.message);
 if (toolCalls.length === 0) {
   console.log('\n(The model answered without asking for tools.)');
 } else {
-  toolCalls.forEach((call, i) => {
+  for (const [i, call] of toolCalls.entries()) {
     // Reuse the SAME dispatcher as chat.ts: validation and error handling included.
-    const result = executeToolCall(
+    const result = await executeToolCall(
       { toolCallId: call.id ?? `call_${i}`, toolName: call.function.name, input: call.function.arguments },
       ctx,
     );
@@ -125,7 +126,7 @@ if (toolCalls.length === 0) {
     const content = output.type === 'json' ? JSON.stringify(output.value)
       : 'value' in output ? String(output.value) : '';
     messages.push({ role: 'tool', tool_name: call.function.name, content });
-  });
+  }
 
   // Request 2: whole history (assistant tool_calls + tool results), no tools.
   const request2 = { ...common, messages };
