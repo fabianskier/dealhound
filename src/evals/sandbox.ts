@@ -5,10 +5,11 @@
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { appendPrice, type PriceEntry } from '../tools/price-history.ts';
-import { writeJson, writeTextAtomic } from '../storage/files.ts';
-import { CardSchema, type Card } from '../tools/cards.ts';
 import { z } from 'zod';
+import { readJsonLines, readText, writeJson, writeTextAtomic } from '../storage/files.ts';
+import { CardSchema, loadCards, type Card } from '../tools/cards.ts';
+import { appendPrice, PriceEntrySchema, type PriceEntry } from '../tools/price-history.ts';
+import { parseList } from '../tools/shopping-list.ts';
 
 export interface SandboxSeed {
   cards: Card[];
@@ -24,4 +25,29 @@ export async function createSandbox(seed: SandboxSeed): Promise<string> {
   if (seed.shoppingList !== undefined) await writeTextAtomic(dataDir, 'shopping-list.md', seed.shoppingList);
   for (const entry of seed.prices ?? []) await appendPrice(entry, { dataDir, today: entry.seenAt });
   return dataDir;
+}
+
+// --- Snapshots: what the files say after a run ------------------------------------
+
+// For a write tool the real OUTCOME is in the files, not in the answer: "listo,
+// lo guardé" proves nothing if nothing was saved. The runner snapshots the
+// sandbox before and after each trial, and state rules grade the difference.
+export interface DataSnapshot {
+  cardIds: string[];
+  pending: string[]; // shopping list items not bought yet
+  prices: PriceEntry[];
+  files: Record<string, string | null>; // raw content, for "unchanged"
+}
+
+const FILES = ['cards.json', 'shopping-list.md', 'price-history.jsonl'];
+
+export async function snapshot(dataDir: string): Promise<DataSnapshot> {
+  const files: Record<string, string | null> = {};
+  for (const name of FILES) files[name] = await readText(dataDir, name);
+  return {
+    cardIds: (await loadCards(dataDir)).map((card) => card.id),
+    pending: parseList(files['shopping-list.md'] ?? '').filter((item) => !item.done).map((item) => item.text),
+    prices: (await readJsonLines(dataDir, 'price-history.jsonl', PriceEntrySchema)).entries,
+    files,
+  };
 }

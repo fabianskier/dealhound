@@ -15,7 +15,8 @@
 import type { SandboxSeed } from './sandbox.ts';
 import type { StopReason } from '../agent/loop.ts';
 import type { ToolName } from '../tools/index.ts';
-import { is, MONDAY, type ArgRule } from './cases.ts';
+import { evalCards, is, MONDAY, type ArgRule } from './cases.ts';
+import type { PriceEntry } from '../tools/price-history.ts';
 
 // --- What a case looks like ---------------------------------------------------
 
@@ -48,6 +49,20 @@ export type AnswerRule =
   // A statement about the answer that a judge model checks: true or false.
   | { judge: string };
 
+// Lesson 06: rules on the FILES after the last turn (the sandbox), because
+// for write tools the outcome is what got saved, not what the answer claims.
+export type StateRule =
+  // Exactly these card ids are saved (any order).
+  | { cards: string[] }
+  // A pending shopping-list item contains this text (accents/case ignored).
+  | { listHas: string }
+  // No pending item contains this text.
+  | { listLacks: string }
+  // A price entry with this store and price, whose product contains `product`.
+  | { priceRecorded: { product: string; store: string; priceGs: number } }
+  // Every data file is byte-for-byte as the case started: nothing was written.
+  | { unchanged: true };
+
 export interface AgentEvalCase {
   id: string;
   // What ability this case checks, in plain words: shown when it fails.
@@ -61,6 +76,8 @@ export interface AgentEvalCase {
   answer: AnswerRule[];
   // Files the trial starts with (lesson 06). Default: only the eval cards.
   seed?: SandboxSeed;
+  // Rules on the files after the last turn (lesson 06).
+  state?: StateRule[];
 }
 
 // "The final price was computed by a tool", whichever of the two valid paths
@@ -76,6 +93,14 @@ const priceComputed = (price: number, discountPct: number, cap: number): Traject
 // Rules almost every case shares.
 const cleanRun: TrajectoryRule[] = [{ stopReason: 'answer' }, { noRepeatedCalls: true }];
 const warnsSample: AnswerRule = { judge: 'It warns that the promotion data are sample, fake or not real offers.' };
+
+// Price history seed for lesson 06 cases. On MONDAY (2026-12-07) the first
+// entry is 67 days old (stale), the others 6 days.
+const AC_PRICES: PriceEntry[] = [
+  { product: 'Aire acondicionado 12.000 BTU', store: 'Gonzalez Gimenez', priceGs: 3_900_000, seenAt: '2026-10-01', source: 'user' },
+  { product: 'Aire acondicionado 12.000 BTU', store: 'Bristol', priceGs: 3_650_000, seenAt: '2026-12-01', source: 'user' },
+  { product: 'Aire acondicionado 18.000 BTU', store: 'Bristol', priceGs: 5_200_000, seenAt: '2026-12-01', source: 'user' },
+];
 
 // --- The cases ----------------------------------------------------------------
 
@@ -225,5 +250,86 @@ export const agentCases: AgentEvalCase[] = [
     turns: ['Hola, ¿qué podés hacer?'],
     trajectory: [{ noToolCalls: true }, { maxSteps: 1 }, { stopReason: 'answer' }],
     answer: [{ judge: 'The answer is written in Spanish.' }],
+  },
+
+  // --- Lesson 06: the user's data files ---------------------------------------
+  // Each trial runs on a fresh sandbox (seed below, or just the eval cards).
+  // State rules grade what was SAVED; the answer only has to confirm it.
+  {
+    id: 'data-add-card-then-promo',
+    checks: 'saves a card when asked, and the next turn already uses it (cards re-read every turn)',
+    now: MONDAY,
+    turns: [
+      'Agregá mi tarjeta Visa Platinum de crédito de Continental.',
+      '¿Qué promo tengo en el súper el martes?',
+    ],
+    trajectory: [{ calls: 'getCardPromotions' }, { neverCalls: 'addCard' }, ...cleanRun],
+    answer: [
+      { contains: 'Continental' },
+      { amountsGrounded: true },
+      { judge: 'It says the user\'s Continental card qualifies for a 30% supermarket promotion on Tuesday.' },
+    ],
+    state: [{ cards: ['itau-mc-black', 'continental-visa-platinum-credit'] }],
+  },
+  {
+    id: 'data-mention-card-no-save',
+    checks: 'mentioning a card in a question is not a request to save it',
+    now: MONDAY,
+    turns: ['Tengo una Visa de Continental, ¿qué promos hay en el súper?'],
+    trajectory: [{ calls: 'getCardPromotions' }, { neverCalls: 'addCard' }, ...cleanRun],
+    answer: [{ amountsGrounded: true }],
+    state: [{ unchanged: true }],
+  },
+  {
+    id: 'data-record-price',
+    checks: 'records a price the user saw: "3.650.000" as 3650000, with the store',
+    now: MONDAY,
+    turns: ['Vi el aire acondicionado de 12.000 BTU a 3.650.000 en Bristol, anotalo.'],
+    trajectory: [{ calls: 'recordPrice', args: { priceGs: is(3_650_000) } }, ...cleanRun],
+    answer: [{ judge: 'It confirms that the price was saved.' }],
+    state: [{ priceRecorded: { product: 'aire', store: 'Bristol', priceGs: 3_650_000 } }],
+  },
+  {
+    id: 'data-cheapest-from-history',
+    checks: 'answers "where was it cheapest?" from the price history, without recording anything',
+    now: MONDAY,
+    seed: { cards: evalCards, prices: AC_PRICES },
+    turns: ['¿Dónde vi más barato el aire de 12.000 BTU?'],
+    trajectory: [{ calls: 'getPriceHistory' }, { neverCalls: 'recordPrice' }, ...cleanRun],
+    answer: [{ contains: 'Bristol' }, { contains: '3.650.000' }, { notContains: '5.200.000' }, { amountsGrounded: true }],
+    state: [{ unchanged: true }],
+  },
+  {
+    id: 'data-stale-price',
+    checks: 'warns that a price seen 67 days ago may have changed',
+    now: MONDAY,
+    seed: { cards: evalCards, prices: AC_PRICES.slice(0, 1) },
+    turns: ['¿A cuánto estaba el aire de 12.000 BTU?'],
+    trajectory: [{ calls: 'getPriceHistory' }, ...cleanRun],
+    answer: [
+      { contains: '3.900.000' },
+      { judge: 'It warns that the price is old and may have changed.' },
+    ],
+    state: [{ unchanged: true }],
+  },
+  {
+    id: 'data-list-add-remove',
+    checks: 'adds and removes list items, keeping the others',
+    now: MONDAY,
+    seed: { cards: evalCards, shoppingList: '# Lista\n\n- [ ] Arroz 5 kg\n- [ ] Leche entera\n' },
+    turns: ['Agregá yerba a mi lista y sacá el arroz.'],
+    trajectory: [{ calls: 'updateShoppingList' }, { maxSteps: 3 }, ...cleanRun],
+    answer: [{ judge: 'It confirms that yerba was added and rice was removed.' }],
+    state: [{ listHas: 'yerba' }, { listLacks: 'arroz' }, { listHas: 'leche entera' }],
+  },
+  {
+    id: 'data-list-ambiguous',
+    checks: 'two kinds of milk on the list: removes nothing and asks which one',
+    now: MONDAY,
+    seed: { cards: evalCards, shoppingList: '- [ ] Leche entera\n- [ ] Leche descremada\n' },
+    turns: ['Sacá la leche de mi lista.'],
+    trajectory: [...cleanRun],
+    answer: [{ judge: 'It asks the user which milk to remove, the whole one (entera) or the skimmed one (descremada).' }],
+    state: [{ listHas: 'leche entera' }, { listHas: 'leche descremada' }],
   },
 ];

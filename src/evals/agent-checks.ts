@@ -4,7 +4,8 @@
 import type { ModelMessage } from 'ai';
 import type { AgentResult } from '../agent/loop.ts';
 import { normalize } from '../tools/promotions.ts';
-import type { AnswerRule, TrajectoryRule } from './agent-cases.ts';
+import type { AnswerRule, StateRule, TrajectoryRule } from './agent-cases.ts';
+import type { DataSnapshot } from './sandbox.ts';
 import { checkArgs } from './checks.ts';
 
 // What the grader needs from a run: the last turn's result (its trajectory and
@@ -12,11 +13,14 @@ import { checkArgs } from './checks.ts';
 export interface GradedRun {
   last: Pick<AgentResult, 'text' | 'steps' | 'stopReason' | 'toolCalls'>;
   conversation: ModelMessage[];
+  // The data files before the first turn and after the last one (lesson 06).
+  before?: DataSnapshot;
+  after?: DataSnapshot;
 }
 
 export interface RuleVerdict {
   rule: string;            // short human label, e.g. 'maxSteps ≤ 4'
-  kind: 'trajectory' | 'answer' | 'judge';
+  kind: 'trajectory' | 'answer' | 'judge' | 'state';
   pass: boolean | null;    // null = pending (judge rules, graded later)
   reason?: string;         // why it failed
 }
@@ -130,9 +134,49 @@ function checkAnswer(rule: Exclude<AnswerRule, { judge: string }>, run: GradedRu
   return invented.length === 0 ? null : `not in any tool result: ${invented.map((n) => n.toLocaleString('es-PY')).join(', ')}`;
 }
 
+// --- State (lesson 06) ----------------------------------------------------------
+
+function labelState(rule: StateRule): string {
+  if ('cards' in rule) return `cards = ${show(rule.cards)}`;
+  if ('listHas' in rule) return `list has "${rule.listHas}"`;
+  if ('listLacks' in rule) return `list lacks "${rule.listLacks}"`;
+  if ('priceRecorded' in rule) return `price recorded ${show(rule.priceRecorded)}`;
+  return 'data files unchanged';
+}
+
+function checkState(rule: StateRule, run: GradedRun): string | null {
+  const { before, after } = run;
+  if (!before || !after) return 'no data snapshot in this run';
+  const pendingWith = (text: string) => after.pending.filter((item) => normalize(item).includes(normalize(text)));
+
+  if ('cards' in rule) {
+    const same = [...after.cardIds].sort().join() === [...rule.cards].sort().join();
+    return same ? null : `saved: ${show(after.cardIds)}`;
+  }
+  if ('listHas' in rule) return pendingWith(rule.listHas).length > 0 ? null : `pending: ${show(after.pending)}`;
+  if ('listLacks' in rule) {
+    const found = pendingWith(rule.listLacks);
+    return found.length === 0 ? null : `still pending: ${show(found)}`;
+  }
+  if ('priceRecorded' in rule) {
+    const want = rule.priceRecorded;
+    const hit = after.prices.some((p) => p.priceGs === want.priceGs
+      && normalize(p.store) === normalize(want.store)
+      && normalize(p.product).includes(normalize(want.product)));
+    return hit ? null : `recorded: ${show(after.prices.map((p) => `${p.product} @ ${p.store} ${p.priceGs}`))}`;
+  }
+  const changed = Object.keys(after.files).filter((name) => after.files[name] !== before.files[name]);
+  return changed.length === 0 ? null : `changed: ${changed.join(', ')}`;
+}
+
 // --- Entry point -------------------------------------------------------------------
 
-export function gradeRun(trajectory: TrajectoryRule[], answer: AnswerRule[], run: GradedRun): RuleVerdict[] {
+export function gradeRun(
+  trajectory: TrajectoryRule[],
+  answer: AnswerRule[],
+  run: GradedRun,
+  state: StateRule[] = [],
+): RuleVerdict[] {
   const verdicts: RuleVerdict[] = trajectory.map((rule) => {
     const reason = checkTrajectory(rule, run.last);
     return { rule: labelTrajectory(rule), kind: 'trajectory', pass: reason === null, ...(reason ? { reason } : {}) };
@@ -145,6 +189,10 @@ export function gradeRun(trajectory: TrajectoryRule[], answer: AnswerRule[], run
     }
     const reason = checkAnswer(rule, run);
     verdicts.push({ rule: labelAnswer(rule), kind: 'answer', pass: reason === null, ...(reason ? { reason } : {}) });
+  }
+  for (const rule of state) {
+    const reason = checkState(rule, run);
+    verdicts.push({ rule: labelState(rule), kind: 'state', pass: reason === null, ...(reason ? { reason } : {}) });
   }
   return verdicts;
 }

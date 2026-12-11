@@ -27,7 +27,7 @@ import { loadPromotions } from '../tools/promotions.ts';
 import { agentCases, type AgentEvalCase } from './agent-cases.ts';
 import { gradeRun, type GradedRun, type RuleVerdict } from './agent-checks.ts';
 import { evalCards } from './cases.ts';
-import { createSandbox } from './sandbox.ts';
+import { createSandbox, snapshot } from './sandbox.ts';
 import { loadCards } from '../tools/cards.ts';
 import { judge } from './judge.ts';
 import { fileStamp, gitVersion } from './run-info.ts';
@@ -72,6 +72,7 @@ async function runTrial(c: AgentEvalCase): Promise<Trial> {
   // A fresh copy of the data files per TRIAL: write tools can't leak a change
   // from one trial (or case) into the next, nor touch my real data/.
   const ctx: ToolContext = { promotions, dataDir: await createSandbox(c.seed ?? { cards: evalCards }), now };
+  const before = await snapshot(ctx.dataDir);
   const conversation: ModelMessage[] = [];
   const started = performance.now();
 
@@ -96,8 +97,8 @@ async function runTrial(c: AgentEvalCase): Promise<Trial> {
       // Grade what the user would SEE: model text + notices added by code.
       last = { text: finalizeAnswer(result.text, result.messages), steps: result.steps, stopReason: result.stopReason, toolCalls: result.toolCalls };
     }
-    const run: GradedRun = { last: last!, conversation };
-    return { seconds: (performance.now() - started) / 1000, run, verdicts: gradeRun(c.trajectory, c.answer, run) };
+    const run: GradedRun = { last: last!, conversation, before, after: await snapshot(ctx.dataDir) };
+    return { seconds: (performance.now() - started) / 1000, run, verdicts: gradeRun(c.trajectory, c.answer, run, c.state) };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { seconds: (performance.now() - started) / 1000, error: message, verdicts: [] };
@@ -181,9 +182,9 @@ function report(results: CaseResult[]) {
     trials: trials.length,
     casesAllPassed: results.filter((r) => r.trials.every(trialPassed)).length,
     cases: results.length,
-    rules: { trajectory: rate('trajectory'), answer: rate('answer'), judge: rate('judge') },
+    rules: { trajectory: rate('trajectory'), answer: rate('answer'), state: rate('state'), judge: rate('judge') },
   };
-  console.log(`\nRules: trajectory ${summary.rules.trajectory} · answer ${summary.rules.answer} · judge ${summary.rules.judge}`);
+  console.log(`\nRules: trajectory ${summary.rules.trajectory} · answer ${summary.rules.answer} · state ${summary.rules.state} · judge ${summary.rules.judge}`);
   console.log(`Total: ${passed}/${trials.length} trials (${Math.round((passed / trials.length) * 100)}%) · `
     + `${summary.casesAllPassed}/${results.length} cases passed every trial`);
   return summary;

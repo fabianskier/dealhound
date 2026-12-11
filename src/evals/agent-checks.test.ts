@@ -6,6 +6,8 @@ import type { ModelMessage } from 'ai';
 import type { ToolCallRecord } from '../agent/loop.ts';
 import { amountsIn, gradeRun, groundedAmounts, type GradedRun } from './agent-checks.ts';
 import { is } from './cases.ts';
+import type { StateRule } from './agent-cases.ts';
+import type { DataSnapshot } from './sandbox.ts';
 
 const call = (step: number, toolName: string, input: unknown, repeated = false): ToolCallRecord =>
   ({ step, toolName, input, isError: repeated, repeated });
@@ -108,4 +110,42 @@ test('anyOf passes when one alternative holds and fails when none does', () => {
   assert.equal(gradeRun([rule], [], goodRun)[0]!.pass, true);
   assert.equal(gradeRun([rule], [], viaPromos)[0]!.pass, true);
   assert.equal(gradeRun([rule], [], neither)[0]!.pass, false);
+});
+
+// --- State rules (lesson 06) ----------------------------------------------------
+
+const before: DataSnapshot = {
+  cardIds: ['itau-mc-black'],
+  pending: ['Arroz 5 kg', 'Leche entera'],
+  prices: [],
+  files: { 'cards.json': 'A', 'shopping-list.md': 'B', 'price-history.jsonl': null },
+};
+const after: DataSnapshot = {
+  cardIds: ['continental-visa-platinum-credit', 'itau-mc-black'],
+  pending: ['Leche entera', 'yerba'],
+  prices: [{ product: 'Aire 12.000 BTU', store: 'Bristol', priceGs: 3_650_000, seenAt: '2026-12-07', source: 'user' }],
+  files: { 'cards.json': 'A2', 'shopping-list.md': 'B2', 'price-history.jsonl': 'C' },
+};
+const stateOf = (rules: StateRule[], run: GradedRun = { ...goodRun, before, after }) =>
+  gradeRun([], [], run, rules).map((v) => v.pass);
+
+test('state rules read the files after the run', () => {
+  assert.deepEqual(stateOf([
+    { cards: ['itau-mc-black', 'continental-visa-platinum-credit'] }, // any order
+    { listHas: 'YERBA' },
+    { listLacks: 'arroz' },
+    { priceRecorded: { product: 'aire', store: 'bristol', priceGs: 3_650_000 } },
+  ]), [true, true, true, true]);
+  assert.deepEqual(stateOf([
+    { cards: ['itau-mc-black'] },
+    { listLacks: 'leche' },
+    { priceRecorded: { product: 'aire', store: 'Bristol', priceGs: 365 } },
+  ]), [false, false, false]);
+});
+
+test('"unchanged" compares raw files; no snapshot means fail, not pass', () => {
+  assert.deepEqual(stateOf([{ unchanged: true }], { ...goodRun, before, after: before }), [true]);
+  const [changed] = gradeRun([], [], { ...goodRun, before, after }, [{ unchanged: true }]);
+  assert.equal(changed?.reason, 'changed: cards.json, shopping-list.md, price-history.jsonl');
+  assert.deepEqual(stateOf([{ unchanged: true }], goodRun), [false]);
 });
