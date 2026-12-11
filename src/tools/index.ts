@@ -5,7 +5,8 @@
 //      function and wraps the outcome as a tool-result message part.
 import { tool, type JSONValue, type ToolResultPart, type ToolSet } from 'ai';
 import { z } from 'zod';
-import { TIME_ZONE, type Card } from '../prompts/system.ts';
+import { TIME_ZONE } from '../prompts/system.ts';
+import type { Card } from './cards.ts';
 import { CalculateFinalPriceInput, calculateFinalPrice } from './price.ts';
 import { GetCardPromotionsInput, getCardPromotions, type PromotionsData } from './promotions.ts';
 

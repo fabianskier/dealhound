@@ -8,7 +8,8 @@ import { runAgent, type AgentEvent } from './agent/loop.ts';
 import { finalizeAnswer } from './answer.ts';
 import { config } from './config.ts';
 import { callSettings, model } from './model.ts';
-import { buildSystemPrompt, loadCards } from './prompts/system.ts';
+import { buildSystemPrompt } from './prompts/system.ts';
+import { loadCards } from './tools/cards.ts';
 import { executeToolCall, tools, type ToolContext } from './tools/index.ts';
 import { loadPromotions } from './tools/promotions.ts';
 

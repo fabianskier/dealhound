@@ -4,7 +4,7 @@
 //
 // Cases are plain data. The logic that grades them lives in checks.ts.
 import type { ModelMessage } from 'ai';
-import type { Card } from '../prompts/system.ts';
+import type { Card } from '../tools/cards.ts';
 import { executeToolCall, type ToolContext, type ToolName } from '../tools/index.ts';
 import { loadPromotions } from '../tools/promotions.ts';
 

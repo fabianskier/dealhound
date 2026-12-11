@@ -1,38 +1,6 @@
 // Builds the system prompt for DealHound, the Paraguayan shopping advisor.
 // The prompt is written in English (repo rule), but the agent must REPLY in Spanish.
-import { readFile } from 'node:fs/promises';
-import { z } from 'zod';
-
-// --- Cards ------------------------------------------------------------------
-
-// Fields that later code will FILTER on (type, brand) are enums: a typo like
-// "Credit" or "Mastercad" fails here, at load time, instead of silently
-// matching zero promos in lesson 02.
-export const CardSchema = z.object({
-  id: z.string().min(1),
-  bank: z.string().min(1),
-  // Extend this list when you add a card of a new brand.
-  brand: z.enum(['Visa', 'Mastercard', 'American Express', 'Cabal', 'Panal']),
-  tier: z.string().min(1),
-  type: z.enum(['credit', 'debit']),
-});
-export type Card = z.infer<typeof CardSchema>;
-
-const CardsFileSchema = z.object({
-  cards: z.array(CardSchema),
-});
-
-// Resolved relative to THIS file, so it works no matter where `node` is run from.
-const CARDS_PATH = new URL('../../data/cards.json', import.meta.url);
-
-export async function loadCards(): Promise<Card[]> {
-  const raw = await readFile(CARDS_PATH, 'utf8');
-  const parsed = CardsFileSchema.safeParse(JSON.parse(raw));
-  if (!parsed.success) {
-    throw new Error(`Invalid ${CARDS_PATH.pathname}:\n${z.prettifyError(parsed.error)}`);
-  }
-  return parsed.data.cards;
-}
+import type { Card } from '../tools/cards.ts';
 
 // --- Prompt -----------------------------------------------------------------
 

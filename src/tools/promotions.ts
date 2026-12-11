@@ -4,7 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { calculateFinalPrice } from './price.ts';
-import type { Card } from '../prompts/system.ts';
+import type { Card } from './cards.ts';
 
 // --- Data shape ---------------------------------------------------------------
 

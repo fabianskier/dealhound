@@ -5,7 +5,8 @@
 // Usage: npm run raw -- "your question"
 import { z } from 'zod';
 import { config } from './config.ts';
-import { buildSystemPrompt, loadCards } from './prompts/system.ts';
+import { buildSystemPrompt } from './prompts/system.ts';
+import { loadCards } from './tools/cards.ts';
 import { CalculateFinalPriceInput } from './tools/price.ts';
 import { executeToolCall, type ToolContext } from './tools/index.ts';
 import { GetCardPromotionsInput, loadPromotions } from './tools/promotions.ts';

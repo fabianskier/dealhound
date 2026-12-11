@@ -5,7 +5,7 @@
 // Run: npm test   (Node's built-in runner finds every *.test.ts file)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Card } from '../prompts/system.ts';
+import type { Card } from './cards.ts';
 import { executeToolCall, type ToolContext } from './index.ts';
 import { calculateFinalPrice, formatGs } from './price.ts';
 import { getCardPromotions, loadPromotions } from './promotions.ts';
