@@ -97,10 +97,24 @@ async function ask(userText: string): Promise<void> {
       console.log('  ⚠ Context almost full: older messages will be cut off soon. Use /reset.\n');
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`\n  ✖ Model call failed: ${message}`);
+    console.error(`\n  ✖ Model call failed: ${describeError(error)}`);
     console.error(`    Is Ollama reachable at ${config.ollamaBaseUrl}?\n`);
   }
+}
+
+// "fetch failed" alone says nothing: Node keeps the real reason in `cause`
+// (ENOTFOUND = name not resolved, ECONNREFUSED = nothing listening,
+// ETIMEDOUT / EHOSTUNREACH = host asleep or off the network...). Walk the
+// chain, including the AI SDK's retry wrapper (`lastError`), and print it all.
+function describeError(error: unknown): string {
+  const parts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; current && depth < 6; depth++) {
+    const e = current as { message?: string; code?: string; address?: string; lastError?: unknown; cause?: unknown };
+    parts.push([e.code, e.message ?? String(current), e.address && `(${e.address})`].filter(Boolean).join(' '));
+    current = e.lastError ?? e.cause;
+  }
+  return `${new Date().toLocaleTimeString('es-PY')} · ${parts.join(' ← ')}`;
 }
 
 console.log(`DealHound · ${config.model} @ ${config.ollamaBaseUrl} · max ${config.maxSteps} steps`);
